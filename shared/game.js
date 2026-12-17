@@ -11,12 +11,12 @@
   const CFG = {
     lives: 3,
     maxLevels: 3,
-    cupSpeed: 7.6,
-    cupPowerSpeed: 8.3,
-    hunterSpeed: { 3: 7.0, 4: 6.75, 5: 6.5 },
+    cupSpeed: 5.8,
+    cupPowerSpeed: 6.4,
+    hunterSpeed: { 3: 5.4, 4: 5.2, 5: 5.0 },
     frightMult: 0.6,
-    houseSpeed: 4,
-    releaseGap: 1.6,
+    houseSpeed: 3,
+    releaseGap: 2,
     respawn: 3,
     readyTime: 2.2,
     firstReadyTime: 3.2,
@@ -105,6 +105,48 @@
       if (slot < 0 || slot > this.hunters) return;
       if (!(dir >= -1 && dir <= 3)) return;
       this.inputs[slot] = dir;
+      if (this.bots.has(slot) || this.phase !== 'play') return;
+      const e = slot === 0 ? this.cup : this.hs[slot - 1];
+      if (slot > 0 && e.state !== 'active') return;
+      this.graceTurn(e, dir);
+    }
+
+    // Поворот «с запасом»: если команда пришла чуть позже центра клетки
+    // (сетевая задержка), поворачиваем так, будто она пришла вовремя.
+    graceTurn(e, want, grace = 0.45) {
+      if (want < 0 || e.dir < 0 || want === e.dir || want === (e.dir + 2) % 4) return false;
+      let px = e.x, py = e.y, d;
+      switch (e.dir) {
+        case 0: py = Math.ceil(e.y); d = py - e.y; break;
+        case 1: px = Math.floor(e.x); d = e.x - px; break;
+        case 2: py = Math.floor(e.y); d = e.y - py; break;
+        default: px = Math.ceil(e.x); d = px - e.x;
+      }
+      if (!(d > 1e-6 && d <= grace)) return false;
+      if (px < 0 || px > this.W - 1) return false;
+      if (!this.open(px + DX[want], py + DY[want])) return false;
+      e.x = px + DX[want] * d; e.y = py + DY[want] * d;
+      e.dir = want; e.want = want;
+      return true;
+    }
+
+    // Только карта (без точек): для предсказания движения на клиенте.
+    useMap(index) {
+      const map = MAPS[index];
+      this.map = map; this.mapIndex = index;
+      this.H = map.rows.length; this.W = map.rows[0].length;
+      this.grid = new Uint8Array(this.W * this.H);
+      for (let y = 0; y < this.H; y++) for (let x = 0; x < this.W; x++) {
+        const c = map.rows[y][x];
+        this.grid[y * this.W + x] = c === '#' ? WALL : c === '-' ? DOOR : c === 'H' ? HOUSE : OPEN;
+      }
+    }
+
+    // Скорость сущности (клеток в секунду) по данным снимка.
+    speedOf(slot, level, fright, frightened) {
+      const lm = 1 + 0.05 * (level - 1);
+      if (slot === 0) return (fright > 0 ? CFG.cupPowerSpeed : CFG.cupSpeed) * Math.min(1.15, lm);
+      return (CFG.hunterSpeed[this.hunters] || 5.2) * lm * (frightened ? CFG.frightMult : 1);
     }
 
     setBot(slot, isBot) {
@@ -215,7 +257,7 @@
       const c = this.cup;
       const bot = this.bots.has(0);
       if (!bot) { const w = this.inputs[0]; if (w >= 0) c.want = w; }
-      const sp = (this.fright > 0 ? CFG.cupPowerSpeed : CFG.cupSpeed) * Math.min(1.15, this.levelMult());
+      const sp = this.speedOf(0, this.level, this.fright, false);
       this.moveGrid(c, sp * dt, (x, y) => this.open(x, y), bot ? (e) => this.cupAI(e) : null, !bot);
       if (c.moving) c.mouth += dt * 14;
       // поедание
@@ -263,8 +305,7 @@
       const slot = h.k + 1;
       const bot = this.bots.has(slot);
       if (!bot) { const w = this.inputs[slot]; if (w >= 0) h.want = w; }
-      let sp = (CFG.hunterSpeed[this.hunters] || 6.8) * this.levelMult();
-      if (h.fr) sp *= CFG.frightMult;
+      const sp = this.speedOf(slot, this.level, this.fright, h.fr);
       const m = this.map;
       if (h.state === 'house') {
         h.timer -= dt;

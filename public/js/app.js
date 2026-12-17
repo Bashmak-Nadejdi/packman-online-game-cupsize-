@@ -192,6 +192,13 @@
     (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast(msg), () => toast(text));
   }
   $('#btn-copy').addEventListener('click', () => copy(roomLink(), 'Ссылка скопирована'));
+  if (navigator.share) {
+    $('#btn-share').hidden = false;
+    $('#btn-share').addEventListener('click', () => {
+      if (!room) return;
+      navigator.share({ title: 'CUPMAN', text: `Заходи играть в CUPMAN! Код комнаты: ${room.code}`, url: roomLink() }).catch(() => {});
+    });
+  }
   $('#btn-copy-code').addEventListener('click', () => room && copy(room.code, 'Код скопирован'));
 
   function renderInvites() {
@@ -303,10 +310,17 @@
   const renderer = new Renderer(canvas);
   let session = null;
 
+  const isTouch = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+  if (isTouch) document.body.classList.add('touch');
+
   function fitCanvas() {
     if (!renderer.W) return;
-    const hud = 90;
-    const sw = window.innerWidth - 20, sh = window.innerHeight - hud;
+    const W = window.innerWidth, H = window.innerHeight;
+    let sw = W - 20, sh = H - 90;
+    if (isTouch) {
+      const pad = 3 * 64 + 2 * 4 + 12; // экранный джойстик
+      if (W > H) { sw = W - pad - 40; sh = H - 70; } else { sh = H - 80 - pad; }
+    }
     let scale = Math.min(sw / canvas.width, sh / canvas.height);
     scale = scale >= 2 ? Math.floor(scale) : Math.max(1, scale);
     canvas.style.width = Math.round(canvas.width * scale) + 'px';
@@ -340,10 +354,14 @@
   function handleEvents(evs, s) {
     for (const e of evs) {
       switch (e.t) {
-        case 'dot': s.dots[e.i] = 0; Sound.chomp(); break;
-        case 'power': s.dots[e.i] = 0; Sound.power(); break;
+        case 'dot':
+          if (s.dots[e.i]) Sound.chomp();
+          s.dots[e.i] = 0; if (s.ghost) s.ghost.delete(e.i);
+          break;
+        case 'power': s.dots[e.i] = 0; if (s.ghost) s.ghost.delete(e.i); Sound.power(); break;
         case 'level':
           s.dots = Uint8Array.from(e.dots, Number);
+          s.map = e.map; s.pe = null; if (s.ghost) s.ghost.clear();
           renderer.setMap(e.map); fitCanvas();
           if (e.n === 1) Sound.start();
           $('#hud-level').textContent = e.n + '/3';
@@ -426,6 +444,7 @@
     session = {
       online: true, me: m.slot, hunters: full.hunters, names: m.names,
       dots: Uint8Array.from(full.dots, Number), snaps: [{ at: performance.now(), s: full.snap }], ended: false,
+      map: full.map, pe: null, ghost: new Map(), lastFrame: performance.now(),
     };
     renderer.setMap(full.map);
     $('#overlay').hidden = true;
@@ -472,11 +491,68 @@
     };
   }
 
+  // ---------- сеть: пинг, интерполяция и предсказание своего персонажа ----------
+  let rtt = 120;
+  net.on('pong', (m) => { const v = performance.now() - m.ts; if (v >= 0 && v < 5000) rtt = rtt * 0.7 + v * 0.3; });
+  setInterval(() => { if (session && session.online && net.ready) net.send({ t: 'ping', ts: performance.now() }); }, 2000);
+
+  let predGame = null;
+  function predictor(s) {
+    if (!predGame || predGame.hunters !== s.hunters || predGame.mapIndex !== s.map) {
+      predGame = new Game({ hunters: s.hunters });
+      predGame.useMap(s.map);
+    }
+    return predGame;
+  }
+
+  // Своего персонажа двигаем сразу на клиенте (без ожидания сервера)
+  // и мягко подтягиваем к позиции сервера.
+  function predictMe(s, snap, now, dt) {
+    const me = s.me;
+    const last = s.snaps[s.snaps.length - 1].s;
+    const srv = me === 0 ? last.c : last.h[me - 1];
+    if (!srv || last.ph !== 'play' || (me > 0 && srv[3] !== 0)) { s.pe = null; return; }
+    const g = predictor(s);
+    const open = (x, y) => g.open(x, y);
+    const speed = g.speedOf(me, last.lv, last.fr, me > 0 && !!srv[4]);
+    if (!s.pe) s.pe = { x: srv[0], y: srv[1], dir: srv[2], want: s.lastInput != null ? s.lastInput : srv[2], moving: true };
+    const pe = s.pe;
+    g.moveGrid(pe, speed * dt, open, null, true);
+    if (s.reconciled !== last) {
+      s.reconciled = last;
+      // где сервер окажется к моменту, когда до него дойдёт наш ввод
+      const lat = Math.min(0.3, rtt / 2000 + 1 / 30);
+      const t = { x: srv[0], y: srv[1], dir: srv[2], want: pe.want, moving: true };
+      g.moveGrid(t, speed * lat, open, null, true);
+      let dx = t.x - pe.x; if (Math.abs(dx) > g.W / 2) dx -= Math.sign(dx) * g.W;
+      const dy = t.y - pe.y;
+      if (Math.abs(dy) < 1e-3 && Math.abs(dx) < 1.5) pe.x += dx * 0.25;
+      else if (Math.abs(dx) < 1e-3 && Math.abs(dy) < 1.5) pe.y += dy * 0.25;
+      else { pe.x = t.x; pe.y = t.y; pe.dir = t.dir; }
+      if (pe.x < -0.5) pe.x += g.W; if (pe.x >= g.W - 0.5) pe.x -= g.W;
+    }
+    if (me === 0) {
+      snap.c = [pe.x, pe.y, pe.dir, pe.moving ? 1 : 0];
+      // съедаем точку сразу; если сервер не подтвердит — вернём
+      const cx = Math.round(pe.x), cy = Math.round(pe.y);
+      if (Math.abs(pe.x - cx) < 0.3 && Math.abs(pe.y - cy) < 0.3) {
+        const i = g.idx(cx, cy);
+        if (s.dots[i]) { s.ghost.set(i, { v: s.dots[i], at: now }); if (s.dots[i] === 1) Sound.chomp(); s.dots[i] = 0; }
+      }
+      for (const [i, gd] of s.ghost) if (now - gd.at > 1500) { s.dots[i] = gd.v; s.ghost.delete(i); }
+    } else {
+      snap.h = snap.h.slice();
+      snap.h[me - 1] = [pe.x, pe.y, pe.dir, 0, srv[4]];
+    }
+  }
+
   function onlineView(s, now) {
-    const delay = 70;
+    const dt = Math.min(0.1, (now - s.lastFrame) / 1000);
+    s.lastFrame = now;
+    const delay = 50;
     const rt = now - delay;
     const sn = s.snaps;
-    let snap = sn[sn.length - 1].s;
+    let snap = { ...sn[sn.length - 1].s };
     for (let i = sn.length - 1; i > 0; i--) {
       if (sn[i - 1].at <= rt) {
         const a = sn[i - 1], b = sn[i];
@@ -485,6 +561,7 @@
         break;
       }
     }
+    if (s.me >= 0 && !s.ended) predictMe(s, snap, now, dt);
     return snap;
   }
 
@@ -494,6 +571,11 @@
     if (!s.online) { if (!s.paused) s.game.setInput(s.me, d); return; }
     if (s.me < 0) return;
     net.send({ t: 'in', d });
+    s.lastInput = d;
+    if (s.pe) {
+      s.pe.want = d;
+      if (predGame) predGame.graceTurn(s.pe, d);
+    }
   }
   window.addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT') return;
@@ -508,16 +590,34 @@
     }
     if (e.code === 'KeyM') { Sound.toggle(); soundLabel(); toast(Sound.muted ? 'Звук выключен' : 'Звук включён'); }
   });
-  // свайпы (для сенсорных экранов)
+  // свайпы и экранный джойстик (телефоны)
   let touch0 = null;
-  canvas.addEventListener('touchstart', (e) => { const t = e.touches[0]; touch0 = [t.clientX, t.clientY]; }, { passive: true });
-  canvas.addEventListener('touchmove', (e) => {
+  const gameScr = $('#scr-game');
+  gameScr.addEventListener('touchstart', (e) => {
+    if (e.target.closest('button, .overlay')) return;
+    const t = e.touches[0]; touch0 = [t.clientX, t.clientY];
+  }, { passive: true });
+  gameScr.addEventListener('touchmove', (e) => {
     if (!touch0) return;
     const t = e.touches[0]; const dx = t.clientX - touch0[0], dy = t.clientY - touch0[1];
     if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) return;
     sendDir(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0));
     touch0 = [t.clientX, t.clientY];
   }, { passive: true });
+  gameScr.addEventListener('touchend', () => { touch0 = null; }, { passive: true });
+  $$('#dpad button').forEach((b) => {
+    b.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      Sound.unlock();
+      sendDir(Number(b.dataset.d));
+      if (navigator.vibrate) navigator.vibrate(8);
+      b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 120);
+    });
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+  });
+  $('#btn-pause').addEventListener('click', () => {
+    if (!$('#overlay').hidden && session && !session.ended) { const go = $('#ov-go'); if (go) go.click(); } else pauseMenu();
+  });
 
   // ---------- главный цикл ----------
   function frame(now) {
@@ -551,6 +651,9 @@
     await installEvt.userChoice;
     installEvt = null; $('#btn-install').hidden = true;
   });
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if (isIOS && !standalone) $('#ios-hint').hidden = false;
   window.addEventListener('appinstalled', () => { $('#btn-install').hidden = true; toast('CUPMAN установлен'); });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
