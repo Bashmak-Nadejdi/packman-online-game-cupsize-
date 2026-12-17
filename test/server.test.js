@@ -5,7 +5,10 @@ const path = require('path');
 process.env.PORT = '0';
 process.env.DATA_FILE = path.join(os.tmpdir(), 'cupman-test-' + Date.now() + '.json');
 const WebSocket = require('ws');
-const { server, rooms } = require('../server/index.js');
+const { server, rooms, stats } = require('../server/index.js');
+const Stats = require('../server/stats.js');
+const SUF = String(Math.floor(Math.random() * 1e6));
+const ANNA = 'Анна' + SUF, BORIS = 'Boris' + SUF;
 
 function client(port) {
   const ws = new WebSocket(`ws://localhost:${port}/ws`);
@@ -37,20 +40,20 @@ server.on('listening', async () => {
 
     const a = client(port), b = client(port), c = client(port);
     await Promise.all([a.open(), b.open(), c.open()]);
-    a.send({ t: 'hello', nick: 'Анна', token: 'a'.repeat(32) });
+    a.send({ t: 'hello', nick: ANNA, token: 'a'.repeat(32) });
     assert((await a.wait('hello')).ok);
-    b.send({ t: 'hello', nick: 'Boris', token: 'b'.repeat(32) });
+    b.send({ t: 'hello', nick: BORIS, token: 'b'.repeat(32) });
     assert((await b.wait('hello')).ok);
-    c.send({ t: 'hello', nick: 'анна', token: 'c'.repeat(32) });
+    c.send({ t: 'hello', nick: ANNA.toLowerCase(), token: 'c'.repeat(32) });
     assert.strictEqual((await c.wait('hello')).ok, false, 'чужой ник должен быть занят');
 
     a.send({ t: 'create', type: 4 });
     const r1 = await a.wait('room');
     assert.strictEqual(r1.room.slots.length, 5); assert.strictEqual(r1.you, 0); assert(r1.host);
-    b.send({ t: 'friends', names: ['Анна'] });
+    b.send({ t: 'friends', names: [ANNA] });
     const fr = await b.wait('friends');
-    assert(fr.list.find(f => f.nick === 'Анна').online);
-    a.send({ t: 'invite', nick: 'boris' });
+    assert(fr.list.find(f => f.nick === ANNA).online);
+    a.send({ t: 'invite', nick: BORIS.toLowerCase() });
     const inv = await b.wait('invited');
     assert.strictEqual(inv.code, r1.room.code);
     b.send({ t: 'join', code: inv.code.toLowerCase() });
@@ -74,16 +77,23 @@ server.on('listening', async () => {
     room.game.finish('cup');
     const end = await a.wait('end');
     assert.strictEqual(end.result.winner, 'cup');
-    b.send({ t: 'friends', names: ['Анна'] });
+    b.send({ t: 'friends', names: [ANNA] });
     const fr2 = await b.wait('friends');
-    const anna = fr2.list.find(f => f.nick === 'Анна');
+    const anna = fr2.list.find(f => f.nick === ANNA);
     assert.strictEqual(anna.games, 1); assert.strictEqual(anna.wins, 1); assert.strictEqual(anna.kills, 2);
-    const boris = fr2.list.find(f => f.nick === 'Boris');
+    const boris = fr2.list.find(f => f.nick === BORIS);
     assert.strictEqual(boris.games, 1); assert.strictEqual(boris.wins, 0);
     b.ws.close();
     await new Promise(r => setTimeout(r, 100));
     assert.strictEqual(room.clients.size, 1);
-    console.log('server OK');
+    // данные переживают перезапуск сервера
+    await stats.flush();
+    const again = new Stats(process.env.DATA_FILE, process.env.DATABASE_URL);
+    await again.init();
+    assert.strictEqual(again.get(ANNA).games, 1, 'статистика не сохранилась');
+    assert(again.claim(ANNA, 'x'.repeat(32)), 'ник должен остаться за владельцем');
+    if (again.db) await again.db.end();
+    console.log('server OK' + (process.env.DATABASE_URL ? ' (PostgreSQL)' : ' (файл)'));
     process.exit(0);
   } catch (e) { console.error(e); process.exit(1); }
 });

@@ -10,7 +10,7 @@ const PORT = process.env.PORT !== undefined && process.env.PORT !== '' ? Number(
 const ROOT = path.join(__dirname, '..');
 const DATA_FILE = process.env.DATA_FILE || path.join(ROOT, 'data', 'stats.json');
 
-const stats = new Stats(DATA_FILE);
+const stats = new Stats(DATA_FILE, process.env.DATABASE_URL);
 const rooms = new RoomManager(stats);
 const online = new Map(); // ник в нижнем регистре -> клиент
 
@@ -162,10 +162,16 @@ const heartbeat = setInterval(() => {
 wss.on('connection', (ws) => { ws.isAliveFlag = true; ws.on('pong', () => { ws.isAliveFlag = true; }); });
 wss.on('close', () => clearInterval(heartbeat));
 
-function shutdown() { stats.flush(); process.exit(0); }
+function shutdown() { stats.flush().finally(() => process.exit(0)); }
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
 
-server.listen(PORT, () => console.log(`CUPMAN запущен: http://localhost:${server.address().port}`));
+stats.init().then((where) => {
+  console.log('Статистика:', where);
+  server.listen(PORT, () => console.log(`CUPMAN запущен: http://localhost:${server.address().port}`));
+}).catch((e) => {
+  console.error('Не удалось подключиться к базе данных:', e.message);
+  process.exit(1);
+});
 
 module.exports = { server, wss, rooms, stats };
