@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>CUPMAN</title>
+  <meta name="description" content="CUPMAN — пиксельная онлайн-игра: кружка ест сахар, жуки-охотники её ловят.">
+  <meta name="theme-color" content="#120c2e">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/favicon-32.png" type="image/png">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- Главное меню -->
+  <section id="scr-menu" class="screen active">
+    <canvas id="logo-cup" width="10" height="10" class="mascot"></canvas>
+    <h1 class="logo">CUPMAN</h1>
+    <p class="tag">Кружка против жуков</p>
+    <label class="field">Ваш ник
+      <input id="nick" maxlength="16" autocomplete="off" spellcheck="false" placeholder="например, Кофеман">
+    </label>
+    <div id="nick-err" class="err"></div>
+    <div class="menu">
+      <button data-go="offline">Офлайн</button>
+      <button data-go="online">Онлайн</button>
+      <button data-go="friends">Друзья и рейтинг</button>
+      <button data-go="help">Как играть</button>
+      <button id="btn-install" class="alt" hidden>Установить на ПК</button>
+    </div>
+    <div class="row small">
+      <button id="btn-sound" class="mini">Звук: вкл</button>
+      <button data-go="settings" class="mini">Сервер</button>
+    </div>
+  </section>
+
+  <!-- Офлайн -->
+  <section id="scr-offline" class="screen">
+    <h2>Офлайн</h2>
+    <p class="hint">Игра против ботов, интернет не нужен.</p>
+    <div class="group">
+      <div class="label">Ваша роль</div>
+      <div class="choice" id="off-role">
+        <button data-v="cup" class="on">CUPMAN</button>
+        <button data-v="hunter">Охотник</button>
+      </div>
+    </div>
+    <div class="group">
+      <div class="label">Охотников</div>
+      <div class="choice" id="off-count">
+        <button data-v="3" class="on">3</button>
+        <button data-v="4">4</button>
+        <button data-v="5">5</button>
+      </div>
+    </div>
+    <div class="menu">
+      <button id="btn-off-start">Играть</button>
+      <button data-go="menu" class="alt">Назад</button>
+    </div>
+    <p class="hint" id="off-best"></p>
+  </section>
+
+  <!-- Онлайн -->
+  <section id="scr-online" class="screen">
+    <h2>Онлайн</h2>
+    <div class="status" id="net-status"></div>
+    <div class="group">
+      <div class="label">Создать комнату</div>
+      <div class="choice" id="create-type">
+        <button data-v="3">3 охотника + CUPMAN</button>
+        <button data-v="4">4 охотника + CUPMAN</button>
+        <button data-v="5">5 охотников + CUPMAN</button>
+      </div>
+    </div>
+    <div class="group">
+      <div class="label">Войти по коду</div>
+      <div class="row">
+        <input id="join-code" maxlength="5" placeholder="КОД" autocomplete="off" spellcheck="false">
+        <button id="btn-join">Войти</button>
+      </div>
+      <div id="join-err" class="err"></div>
+    </div>
+    <div class="menu"><button data-go="menu" class="alt">Назад</button></div>
+  </section>
+
+  <!-- Комната -->
+  <section id="scr-room" class="screen">
+    <h2>Комната <span id="room-code" class="code"></span></h2>
+    <div class="row">
+      <button id="btn-copy" class="mini">Копировать ссылку</button>
+      <button id="btn-copy-code" class="mini">Копировать код</button>
+    </div>
+    <div class="group" id="room-type-box">
+      <div class="label">Размер комнаты</div>
+      <div class="choice" id="room-type">
+        <button data-v="3">3+1</button>
+        <button data-v="4">4+1</button>
+        <button data-v="5">5+1</button>
+      </div>
+    </div>
+    <div class="cols">
+      <div>
+        <div class="label">Команда</div>
+        <ul id="slots" class="slots"></ul>
+        <div class="hint" id="spectators"></div>
+      </div>
+      <div>
+        <div class="label">Пригласить друзей</div>
+        <ul id="invite-list" class="slots"></ul>
+        <div class="hint">Или отправьте другу код комнаты.</div>
+      </div>
+    </div>
+    <div id="room-result" class="result-mini"></div>
+    <div class="menu">
+      <button id="btn-start">Начать игру</button>
+      <div id="wait-host" class="hint">Ждём, пока создатель комнаты начнёт игру…</div>
+      <button id="btn-leave" class="alt">Выйти из комнаты</button>
+    </div>
+  </section>
+
+  <!-- Игра -->
+  <section id="scr-game" class="screen game">
+    <div class="hud">
+      <div><span class="hl">СЧЁТ</span> <span id="hud-score">0</span></div>
+      <div><span class="hl">УРОВЕНЬ</span> <span id="hud-level">1</span></div>
+      <div id="hud-lives"></div>
+    </div>
+    <div class="stage"><canvas id="cv"></canvas></div>
+    <div id="legend" class="legend"></div>
+    <div id="overlay" class="overlay" hidden></div>
+  </section>
+
+  <!-- Друзья -->
+  <section id="scr-friends" class="screen wide">
+    <h2>Друзья и рейтинг</h2>
+    <div class="status" id="friends-status"></div>
+    <div class="row">
+      <input id="friend-nick" maxlength="16" placeholder="Ник друга" autocomplete="off" spellcheck="false">
+      <button id="btn-add-friend">Добавить</button>
+    </div>
+    <div id="friend-err" class="err"></div>
+    <div class="table-wrap">
+      <table id="friends-table">
+        <thead><tr>
+          <th data-k="nick">Ник</th>
+          <th data-k="online">Статус</th>
+          <th data-k="kills">Убийства</th>
+          <th data-k="wins">Победы</th>
+          <th data-k="games">Игры</th>
+          <th data-k="deaths">Смерти</th>
+          <th data-k="score">Очки</th>
+          <th data-k="best">Рекорд</th>
+          <th></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="hint">Считаются только онлайн-матчи. Нажмите на заголовок, чтобы сортировать.</p>
+    <div class="menu"><button data-go="menu" class="alt">Назад</button></div>
+  </section>
+
+  <!-- Справка -->
+  <section id="scr-help" class="screen wide">
+    <h2>Как играть</h2>
+    <div class="help">
+      <p><b>CUPMAN</b> — кружка кофе. Она собирает кусочки сахара в лабиринте. Если собрать все, уровень пройден. Пройдите 3 уровня, чтобы победить.</p>
+      <p><b>Охотники</b> — жуки. Их задача поймать CUPMAN. У кружки 3 жизни. Отберите их все, и охотники победят.</p>
+      <p><b>Кофейное зерно</b> на время пугает жуков: они синеют и замедляются, а CUPMAN может их съесть. Съеденный жук возвращается в домик и через 3 секунды снова выходит.</p>
+      <p><b>Печенье</b> иногда появляется в центре и даёт бонусные очки.</p>
+      <p><b>Управление:</b> стрелки или WASD. Пауза или выход: Esc. Звук: M.</p>
+      <p><b>Онлайн:</b> создайте комнату на 3, 4 или 5 охотников, отправьте друзьям код или ссылку. Каждый выбирает себе место, а пустые места займут боты.</p>
+      <p><b>Статистика:</b> «убийства» у охотника — сколько раз он поймал CUPMAN, у CUPMAN — сколько жуков он съел.</p>
+    </div>
+    <div class="menu"><button data-go="menu" class="alt">Назад</button></div>
+  </section>
+
+  <!-- Настройки сервера -->
+  <section id="scr-settings" class="screen">
+    <h2>Сервер</h2>
+    <p class="hint">Обычно менять не нужно: игра подключается к серверу, с которого открыта. Укажите адрес, если игра открыта с другого места, например <code>https://cupman.onrender.com</code>.</p>
+    <input id="server-url" placeholder="адрес сервера (необязательно)" autocomplete="off" spellcheck="false">
+    <div class="menu">
+      <button id="btn-save-server">Сохранить</button>
+      <button data-go="menu" class="alt">Назад</button>
+    </div>
+  </section>
+
+  <div id="invite-pop" class="pop" hidden></div>
+  <div id="toast" class="toast"></div>
+</div>
+
+<script src="/shared/maps.js"></script>
+<script src="/shared/game.js"></script>
+<script src="/js/sprites.js"></script>
+<script src="/js/audio.js"></script>
+<script src="/js/render.js"></script>
+<script src="/js/net.js"></script>
+<script src="/js/app.js"></script>
+</body>
+</html>
