@@ -1,5 +1,5 @@
 // Сервис-воркер: кэширует файлы игры, чтобы офлайн-режим работал без интернета.
-const CACHE = 'cupman-v2';
+const CACHE = 'cupman-v3';
 const FILES = [
   '/', '/index.html', '/css/style.css', '/manifest.webmanifest',
   '/shared/maps.js', '/shared/game.js',

@@ -25,7 +25,9 @@
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overscroll-behavior: none; }
+body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+input { -webkit-user-select: text; user-select: text; }
 body {
   font-family: 'Press Start 2P', monospace;
   font-size: 12px;
@@ -173,3 +175,46 @@ code { color: var(--green); }
   padding: 14px; display: flex; flex-direction: column; gap: 10px; font-size: 10px; max-width: 320px; box-shadow: 6px 6px 0 #000;
 }
 .pop[hidden] { display: none; }
+
+/* ---------- телефоны и планшеты ---------- */
+.touch-only { display: none !important; }
+body.touch .touch-only { display: grid !important; }
+body.touch #btn-pause { display: block !important; }
+.play-area { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.screen.game { touch-action: none; padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)); }
+
+.dpad {
+  grid-template-columns: repeat(3, 64px);
+  grid-template-rows: repeat(3, 64px);
+  grid-template-areas: ". up ." "left . right" ". down .";
+  gap: 4px;
+}
+.dpad button {
+  padding: 0; font-size: 22px; font-family: sans-serif;
+  background: var(--panel); color: var(--accent); border: 3px solid var(--line); box-shadow: none;
+  touch-action: none;
+}
+.dpad button.on { background: var(--line); }
+.dpad [data-d="0"] { grid-area: up; }
+.dpad [data-d="3"] { grid-area: left; }
+.dpad [data-d="1"] { grid-area: right; }
+.dpad [data-d="2"] { grid-area: down; }
+
+@media (orientation: landscape) {
+  body.touch .play-area { flex-direction: row; justify-content: center; gap: 24px; }
+}
+
+@media (max-width: 600px), (max-height: 500px) {
+  body { font-size: 10px; }
+  .screen { padding: 20px 12px; gap: 10px; }
+  .logo { font-size: 30px; text-shadow: 3px 3px 0 #b0306a, 6px 6px 0 #3a2fd0; }
+  .mascot { width: 64px !important; height: 64px; }
+  h2 { font-size: 15px; }
+  button { padding: 12px; }
+  .hud { font-size: 10px; gap: 8px; }
+  #hud-lives canvas { width: 16px; height: 16px; }
+  .legend { font-size: 8px; gap: 8px; }
+  .overlay .box { min-width: 0; padding: 16px; }
+  .overlay h3 { font-size: 16px; }
+  th, td { padding: 6px 4px; font-size: 9px; }
+}

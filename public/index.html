@@ -2,7 +2,11 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="CUPMAN">
   <title>CUPMAN</title>
   <meta name="description" content="CUPMAN — пиксельная онлайн-игра: кружка ест сахар, жуки-охотники её ловят.">
   <meta name="theme-color" content="#120c2e">
@@ -28,8 +32,9 @@
       <button data-go="online">Онлайн</button>
       <button data-go="friends">Друзья и рейтинг</button>
       <button data-go="help">Как играть</button>
-      <button id="btn-install" class="alt" hidden>Установить на ПК</button>
+      <button id="btn-install" class="alt" hidden>Установить приложение</button>
     </div>
+    <p id="ios-hint" class="hint" hidden>Чтобы установить на iPhone: откройте в Safari, нажмите «Поделиться», затем «На экран Домой».</p>
     <div class="row small">
       <button id="btn-sound" class="mini">Звук: вкл</button>
       <button data-go="settings" class="mini">Сервер</button>
@@ -91,6 +96,7 @@
     <div class="row">
       <button id="btn-copy" class="mini">Копировать ссылку</button>
       <button id="btn-copy-code" class="mini">Копировать код</button>
+      <button id="btn-share" class="mini" hidden>Поделиться</button>
     </div>
     <div class="group" id="room-type-box">
       <div class="label">Размер комнаты</div>
@@ -126,8 +132,17 @@
       <div><span class="hl">СЧЁТ</span> <span id="hud-score">0</span></div>
       <div><span class="hl">УРОВЕНЬ</span> <span id="hud-level">1</span></div>
       <div id="hud-lives"></div>
+      <button id="btn-pause" class="mini touch-only" aria-label="Пауза">II</button>
     </div>
-    <div class="stage"><canvas id="cv"></canvas></div>
+    <div class="play-area">
+      <div class="stage"><canvas id="cv"></canvas></div>
+      <div id="dpad" class="dpad touch-only">
+        <button data-d="0" aria-label="Вверх">▲</button>
+        <button data-d="3" aria-label="Влево">◀</button>
+        <button data-d="1" aria-label="Вправо">▶</button>
+        <button data-d="2" aria-label="Вниз">▼</button>
+      </div>
+    </div>
     <div id="legend" class="legend"></div>
     <div id="overlay" class="overlay" hidden></div>
   </section>

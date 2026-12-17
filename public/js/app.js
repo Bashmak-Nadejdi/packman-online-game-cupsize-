@@ -192,6 +192,13 @@
     (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast(msg), () => toast(text));
   }
   $('#btn-copy').addEventListener('click', () => copy(roomLink(), 'Ссылка скопирована'));
+  if (navigator.share) {
+    $('#btn-share').hidden = false;
+    $('#btn-share').addEventListener('click', () => {
+      if (!room) return;
+      navigator.share({ title: 'CUPMAN', text: `Заходи играть в CUPMAN! Код комнаты: ${room.code}`, url: roomLink() }).catch(() => {});
+    });
+  }
   $('#btn-copy-code').addEventListener('click', () => room && copy(room.code, 'Код скопирован'));
 
   function renderInvites() {
@@ -303,10 +310,17 @@
   const renderer = new Renderer(canvas);
   let session = null;
 
+  const isTouch = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+  if (isTouch) document.body.classList.add('touch');
+
   function fitCanvas() {
     if (!renderer.W) return;
-    const hud = 90;
-    const sw = window.innerWidth - 20, sh = window.innerHeight - hud;
+    const W = window.innerWidth, H = window.innerHeight;
+    let sw = W - 20, sh = H - 90;
+    if (isTouch) {
+      const pad = 3 * 64 + 2 * 4 + 12; // экранный джойстик
+      if (W > H) { sw = W - pad - 40; sh = H - 70; } else { sh = H - 80 - pad; }
+    }
     let scale = Math.min(sw / canvas.width, sh / canvas.height);
     scale = scale >= 2 ? Math.floor(scale) : Math.max(1, scale);
     canvas.style.width = Math.round(canvas.width * scale) + 'px';
@@ -508,16 +522,34 @@
     }
     if (e.code === 'KeyM') { Sound.toggle(); soundLabel(); toast(Sound.muted ? 'Звук выключен' : 'Звук включён'); }
   });
-  // свайпы (для сенсорных экранов)
+  // свайпы и экранный джойстик (телефоны)
   let touch0 = null;
-  canvas.addEventListener('touchstart', (e) => { const t = e.touches[0]; touch0 = [t.clientX, t.clientY]; }, { passive: true });
-  canvas.addEventListener('touchmove', (e) => {
+  const gameScr = $('#scr-game');
+  gameScr.addEventListener('touchstart', (e) => {
+    if (e.target.closest('button, .overlay')) return;
+    const t = e.touches[0]; touch0 = [t.clientX, t.clientY];
+  }, { passive: true });
+  gameScr.addEventListener('touchmove', (e) => {
     if (!touch0) return;
     const t = e.touches[0]; const dx = t.clientX - touch0[0], dy = t.clientY - touch0[1];
     if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) return;
     sendDir(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0));
     touch0 = [t.clientX, t.clientY];
   }, { passive: true });
+  gameScr.addEventListener('touchend', () => { touch0 = null; }, { passive: true });
+  $$('#dpad button').forEach((b) => {
+    b.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      Sound.unlock();
+      sendDir(Number(b.dataset.d));
+      if (navigator.vibrate) navigator.vibrate(8);
+      b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 120);
+    });
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+  });
+  $('#btn-pause').addEventListener('click', () => {
+    if (!$('#overlay').hidden && session && !session.ended) { const go = $('#ov-go'); if (go) go.click(); } else pauseMenu();
+  });
 
   // ---------- главный цикл ----------
   function frame(now) {
@@ -551,6 +583,9 @@
     await installEvt.userChoice;
     installEvt = null; $('#btn-install').hidden = true;
   });
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if (isIOS && !standalone) $('#ios-hint').hidden = false;
   window.addEventListener('appinstalled', () => { $('#btn-install').hidden = true; toast('CUPMAN установлен'); });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
