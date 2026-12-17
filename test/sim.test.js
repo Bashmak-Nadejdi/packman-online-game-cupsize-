@@ -21,3 +21,19 @@ for (const n of [3, 4, 5]) {
   }
 }
 console.log('OK', results);
+
+// Поворот с запасом: команда пришла чуть позже центра перекрёстка
+{
+  const g = new Game({ hunters: 3, bots: [1, 2, 3] });
+  g.phase = 'play';
+  // клетка (5,3) — перекрёсток в первом лабиринте, вверх и вниз открыто
+  g.cup.x = 5.3; g.cup.y = 3; g.cup.dir = 1;
+  assert(g.open(5, 4), 'ожидался проход вниз');
+  g.setInput(0, 2);
+  assert.strictEqual(g.cup.dir, 2);
+  assert(Math.abs(g.cup.x - 5) < 1e-9 && Math.abs(g.cup.y - 3.3) < 1e-9, 'позиция после поворота');
+  g.cup.x = 5.8; g.cup.y = 3; g.cup.dir = 1;
+  g.setInput(0, 0);
+  assert.strictEqual(g.cup.dir, 1, 'слишком поздно — без поворота');
+  console.log('graceTurn OK');
+}
