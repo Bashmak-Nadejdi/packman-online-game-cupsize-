@@ -1,0 +1,20 @@
+{
+  "name": "cupman",
+  "version": "1.0.0",
+  "description": "CUPMAN — онлайн-игра в жанре «лабиринт и погоня»",
+  "main": "server/index.js",
+  "private": true,
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node test/sim.test.js && node test/server.test.js",
+    "icons": "node tools/make-icons.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "pg": "^8.23.1",
+    "ws": "^8.18.0"
+  }
+}
