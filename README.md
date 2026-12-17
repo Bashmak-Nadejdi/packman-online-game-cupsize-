@@ -34,7 +34,7 @@ npm start
 ### Шаг 1. База данных (Neon), 2 минуты
 
 1. Зайдите на [neon.com](https://neon.com) и зарегистрируйтесь (можно через GitHub).
-2. Создайте проект: имя любое, например `cupman`, регион ближе к вам (например, Frankfurt).
+2. Создайте проект: имя любое, например `cupman`, регион **AWS Europe Central 1 (Frankfurt)**: сервер на Render тоже стоит во Франкфурте.
 3. На странице проекта нажмите **Connect** и скопируйте строку подключения. Она выглядит так:
    `postgresql://user:пароль@ep-xxxx.eu-central-1.aws.neon.tech/neondb?sslmode=require`
 

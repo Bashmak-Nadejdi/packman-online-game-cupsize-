@@ -3,6 +3,7 @@ services:
     name: cupman
     runtime: node
     plan: free
+    region: frankfurt # рядом с базой Neon (AWS Europe Central 1, Frankfurt)
     buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /health
