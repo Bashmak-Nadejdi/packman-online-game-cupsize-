@@ -328,7 +328,7 @@
   function legend(names, hunters, mine) {
     const el = $('#legend'); el.innerHTML = '';
     for (let i = 0; i <= hunters; i++) {
-      const color = i === 0 ? '#f6ead2' : Sprites.HUNTER_COLORS[i - 1];
+      const color = i === 0 ? '#ffd23f' : Sprites.HUNTER_COLORS[i - 1];
       const nm = names ? (names[i] || 'бот') : (i === mine ? 'вы' : 'бот');
       const span = document.createElement('span');
       if (i === mine) span.className = 'me';
